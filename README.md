@@ -65,9 +65,32 @@ bun run bridge -- --contract 0x6504cd96933D2C5E5d2cEFb9D6bcB4aAef2B2583 --case-i
 # Review the latest-final instruction, then explicitly add --execute.
 ```
 
+## Relay v2 milestone
+
+The repository now includes a deployable Solidity threshold gateway for new
+escrows. It replaces individual-wallet settlement authority with immutable
+M-of-N EIP-712 authorization, a timelocked queue, signed expiry, monotonic case
+rounds and one-time flow/digest consumption. Every authorization binds the
+GenLayer source, target chain and Arkhai arbiter, both attestation UIDs, exact
+demand hash, verdict and evidence SHA. There is no owner or upgrade key.
+
+```bash
+bun install --frozen-lockfile
+bun run build:relay
+bun run test:relay
+```
+
+The end-to-end suite deploys the relay and a mock Arkhai oracle on an isolated
+local EVM. See [`docs/relay-v2.md`](docs/relay-v2.md) for its state machine,
+deployment inputs and remaining quorum assumption. The existing public demo
+escrow predates Relay v2 and remains evidence of the accepted v0 integration;
+it is not represented as a quorum-secured settlement.
+
 ## Repository map
 
 - `contracts/patchcourt.py` — deployable GenLayer Intelligent Contract.
+- `contracts/PatchCourtRelay.sol` — immutable M-of-N Arkhai settlement gateway.
+- `artifacts/PatchCourtRelay.json` — pinned compiler ABI and deployable bytecode.
 - `src/settlement.ts` — shared latest-final instruction and live-flow guards.
 - `src/bridge.ts` — latest-final PatchCourt-to-Arkhai CLI relay.
 - `scripts/arkhai_bridge.py` — offline schema validator for saved test fixtures.
@@ -75,6 +98,8 @@ bun run bridge -- --contract 0x6504cd96933D2C5E5d2cEFb9D6bcB4aAef2B2583 --case-i
 - `tests/` — state, consensus, evidence and bridge guard tests.
 - `docs/architecture.md` — trust and data-flow boundaries.
 - `docs/threat-model.md` — attacks and fail-closed behavior.
+- `docs/relay-v2.md` — threshold protocol, state transitions and deployment guide.
+- `docs/milestone-v1.md` — ready-to-paste milestone delta and evidence checklist.
 - `docs/demo-script.md` — polished 45-second video storyboard.
 - `docs/project-submission.md` — ready-to-paste Project Explorer application fields.
 - `assets/patchcourt-logo-512.png` — Project Explorer upload logo.

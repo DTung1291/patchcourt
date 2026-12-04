@@ -1,0 +1,32 @@
+{
+  "contractName": "ITrustedOracleArbiter",
+  "sourceName": "PatchCourtRelay.sol",
+  "compiler": "0.8.30+commit.73712a01.Emscripten.clang",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "fulfillmentUid",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes",
+          "name": "demand",
+          "type": "bytes"
+        },
+        {
+          "internalType": "bool",
+          "name": "decision",
+          "type": "bool"
+        }
+      ],
+      "name": "arbitrate",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x",
+  "deployedBytecode": "0x"
+}

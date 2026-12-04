@@ -3,6 +3,7 @@ set -euo pipefail
 
 python3 -m py_compile contracts/patchcourt.py scripts/arkhai_bridge.py
 python3 -m unittest discover -s tests -p 'test_*.py'
+bun run build:relay
 
 if [[ -x .venv/bin/genvm-lint ]]; then
   .venv/bin/genvm-lint check contracts/patchcourt.py

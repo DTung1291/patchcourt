@@ -145,6 +145,20 @@
         </dl>
       </section>
 
+      <section class="relay-section" aria-labelledby="relay-title">
+        <div class="relay-heading">
+          <p>Milestone v1 · Relay v2</p>
+          <h2 id="relay-title">One wallet no longer decides settlement.</h2>
+          <p>The new deployable gateway requires a fixed signer quorum over the exact finalized case and live Arkhai context before anyone can execute.</p>
+        </div>
+        <div class="relay-grid">
+          <article><strong>M of N</strong><h3>Threshold authorization</h3><p>No individual relayer can authorize a new Relay v2 escrow decision.</p></article>
+          <article><strong>EIP-712</strong><h3>Exact context binding</h3><p>Both chains, contracts, case, round, UIDs, demand hash, verdict and evidence SHA are signed.</p></article>
+          <article><strong>One time</strong><h3>Fail-closed execution</h3><p>Timelock, expiry, newer-round supersession and replay protection are enforced on-chain.</p></article>
+        </div>
+        <p class="relay-status"><span></span> Deployable implementation · local EVM security suite passing · Sepolia deployment not yet claimed</p>
+      </section>
+
       <section class="faq-section" id="faq">
         <div class="faq-heading">
           <h2>Before you run a case.</h2>

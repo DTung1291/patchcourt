@@ -150,6 +150,19 @@ main { overflow: clip; }
 .proof-list dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .proof-list a { text-underline-offset: .3em; }
 
+.relay-section { padding: clamp(7rem, 14vw, 12rem) var(--margin); background: #d8e9e2; color: #13201c; }
+.relay-heading { display: grid; grid-template-columns: .55fr 1.15fr .8fr; gap: clamp(2rem, 6vw, 6rem); align-items: start; }
+.relay-heading > p:first-child { text-transform: uppercase; letter-spacing: .13em; font-size: .76rem; font-weight: 700; }
+.relay-heading h2 { margin: 0; max-width: 13ch; font-size: clamp(3rem, 6vw, 6.4rem); line-height: .92; letter-spacing: -.055em; }
+.relay-heading > p:last-child { margin: .35rem 0 0; max-width: 32rem; font-size: 1.08rem; line-height: 1.65; }
+.relay-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: clamp(4rem, 9vw, 8rem); background: color-mix(in srgb, #13201c 18%, transparent); }
+.relay-grid article { min-height: 23rem; padding: clamp(1.5rem, 4vw, 3rem); background: #d8e9e2; display: flex; flex-direction: column; }
+.relay-grid strong { font-size: clamp(2.5rem, 5vw, 5rem); letter-spacing: -.06em; }
+.relay-grid h3 { margin: auto 0 .7rem; font-size: 1.35rem; }
+.relay-grid p { margin: 0; line-height: 1.55; }
+.relay-status { display: flex; gap: .7rem; align-items: center; margin: 2rem 0 0; font-size: .86rem; }
+.relay-status span { width: .65rem; height: .65rem; border-radius: 50%; background: #367b62; box-shadow: 0 0 0 .3rem color-mix(in srgb, #367b62 18%, transparent); }
+
 .faq-section { display: grid; grid-template-columns: .8fr 1.2fr; gap: clamp(3rem, 10vw, 10rem); padding: clamp(7rem, 14vw, 12rem) var(--margin); background: var(--paper); color: var(--paper-ink); }
 .faq-heading { align-self: start; }
 .faq-heading > p { max-width: 28rem; margin: 1.8rem 0 0; color: color-mix(in srgb, var(--paper-ink) 70%, transparent); font-size: 1.1rem; line-height: 1.55; }
@@ -231,7 +244,7 @@ footer > a:last-child { justify-self: end; }
   .nav-links { display: none; }
   .hero { grid-template-columns: 1fr; min-height: auto; }
   .hero-case { width: min(100%, 34rem); justify-self: end; }
-  .section-intro, .audience-intro, .story-heading, .evidence-lab, .proof-section, .faq-section { grid-template-columns: 1fr; }
+  .section-intro, .audience-intro, .story-heading, .evidence-lab, .proof-section, .faq-section, .relay-heading { grid-template-columns: 1fr; }
   .section-intro { align-items: start; }
   .story-heading > p:last-child { max-width: 34rem; }
   .case-story { grid-template-columns: 1.15fr .85fr; gap: 2rem; }
@@ -253,7 +266,7 @@ footer > a:last-child { justify-self: end; }
   .partner-logos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
   .partner-logos img { max-height: 2.4rem; }
   .partner-logos span { font-size: 1.25rem; }
-  .demo-section, .audience-section, .story-section, .evidence-lab, .proof-section, .faq-section, .console-section { padding-top: 5.5rem; padding-bottom: 5.5rem; }
+  .demo-section, .audience-section, .story-section, .evidence-lab, .proof-section, .relay-section, .faq-section, .console-section { padding-top: 5.5rem; padding-bottom: 5.5rem; }
   .section-intro h2, .audience-intro h2, .story-heading h2, .proof-statement h2, .faq-heading h2, .final-cta h2 { font-size: clamp(2.8rem, 13vw, 4.3rem); }
   .audience-pair { grid-template-columns: 1fr; }
   .audience-pair article { min-height: 25rem; }
@@ -267,6 +280,8 @@ footer > a:last-child { justify-self: end; }
   .evidence-result { grid-template-columns: 1fr; gap: .35rem; }
   .proof-list > div { grid-template-columns: 1fr; gap: .35rem; }
   .proof-list dd { text-align: left; }
+  .relay-grid { grid-template-columns: 1fr; }
+  .relay-grid article { min-height: 18rem; }
   .faq-list details { padding: 1.25rem; }
   .faq-list details p { margin-right: 0; }
   [data-ui] .wallet { grid-template-columns: 1fr auto; }
