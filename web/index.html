@@ -189,7 +189,7 @@
       </section>
 
       <section class="console-section" id="console" data-ui>
-        <div class="console-heading"><div><h2>Run the Sepolia flow.</h2><p>Connect OKX Wallet, create the demo escrow and reproduce the settlement path yourself.</p></div><div class="network"><span></span> Ethereum Sepolia · OKX only</div></div>
+        <div class="console-heading"><div><h2>Run the Sepolia flow.</h2><p>Connect an EIP-1193 wallet, create the demo escrow and reproduce the settlement path yourself.</p></div><div class="network"><span></span> Ethereum Sepolia · OKX or MetaMask</div></div>
         <section class="wallet"><div><small>Signer</small><strong id="account">Not connected</strong></div><div><small>ETH</small><strong id="balance">—</strong></div><button id="connect">Connect OKX</button></section>
         <section class="console-grid">
           <article><p class="step-label">Milestone gateway</p><h3>Deploy Relay v2</h3><p>Deploy an immutable 2-of-2 Sepolia gateway. Addresses must control EIP-712 signing accounts.</p><label>Signer A<input id="relaySignerA" value="0xbB8eEB393d92925EaA4d6EBcb2f6fF658856C1Bb" /></label><label>Signer B<input id="relaySignerB" value="0xea87042798eA7b256dB8795608a317857Be97AA1" /></label><label>Observation delay (seconds)<input id="relayDelay" value="60" inputmode="numeric" /></label><button id="deployRelay" class="action">Deploy Relay v2</button><output id="relayAddress">Relay address appears here</output></article>

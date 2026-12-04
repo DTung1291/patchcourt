@@ -17,7 +17,10 @@ import {
 } from 'viem'
 import { sepolia } from 'viem/chains'
 
-type Provider = { request(args: { method: string; params?: unknown[] | object }): Promise<unknown>; isOkxWallet?: boolean }
+type Provider = {
+  request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
+  isOkxWallet?: boolean; isMetaMask?: boolean;
+}
 type FlowState = {
   token?: Address; escrowUid?: Hex; fulfillmentUid?: Hex; commitment?: Hex;
   salt?: Hex; schema?: Hex; payload?: Hex; commitTx?: Hex; demand?: Hex;
@@ -70,8 +73,11 @@ function log(message: string, value?: unknown) {
   logEl.textContent = `[${stamp}] ${message}${detail}\n\n${logEl.textContent}`
 }
 function provider(): Provider {
-  const found = window.okxwallet ?? window.ethereum?.providers?.find(item => item.isOkxWallet)
-  if (!found) throw new Error('OKX Wallet was not detected. Enable its site access and reload.')
+  const found = window.okxwallet
+    ?? window.ethereum?.providers?.find(item => item.isOkxWallet)
+    ?? window.ethereum?.providers?.find(item => item.isMetaMask)
+    ?? window.ethereum
+  if (!found) throw new Error('No injected EVM wallet was detected. Enable OKX or MetaMask site access and reload.')
   return found
 }
 async function connect() {
@@ -90,7 +96,7 @@ async function connect() {
   $('balance').textContent = `${Number(formatEther(balance)).toFixed(6)} ETH`
   const oracle = $<HTMLInputElement>('oracle')
   if (!oracle.value) oracle.value = account
-  log('Connected OKX on Ethereum Sepolia.', { account })
+  log('Connected injected wallet on Ethereum Sepolia.', { account })
 }
 function ready() {
   if (!wallet || !escrowClient || !commitClient || !oracleClient || !account) throw new Error('Connect OKX first.')
