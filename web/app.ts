@@ -8,7 +8,11 @@ import MockERC20Permit from '../node_modules/alkahest-ts/sdks/ts/tests/fixtures/
 import { oracleDecisionContext } from '../src/arkhai-demand'
 import { assertSettlementContext, readLatestFinalInstruction, type Instruction } from '../src/settlement'
 import {
-  createWalletClient, custom, encodeAbiParameters, formatEther, keccak256,
+  buildRelayInstruction, hashRelayInstruction, relayDomain, relayInstructionTypes,
+  verifyRelayQuorum, type RelayInstruction,
+} from '../src/relay'
+import {
+  createWalletClient, custom, encodeAbiParameters, formatEther, getAddress, keccak256,
   parseAbi, parseAbiParameters, publicActions, toHex, type Address, type Hex,
 } from 'viem'
 import { sepolia } from 'viem/chains'
@@ -18,12 +22,25 @@ type FlowState = {
   token?: Address; escrowUid?: Hex; fulfillmentUid?: Hex; commitment?: Hex;
   salt?: Hex; schema?: Hex; payload?: Hex; commitTx?: Hex; demand?: Hex;
   demandContext?: Hex; arbitrationRequested?: boolean;
+  relay?: Address; relayDeployTx?: Hex;
+  relayAuth?: {
+    caseId: number; validUntil: string; nonce: string; digest?: Hex;
+    signatures: { signer: Address; signature: Hex }[];
+  };
 }
 
 declare global { interface Window { okxwallet?: Provider; ethereum?: Provider & { providers?: Provider[] } } }
 
 const STORAGE = 'patchcourt-okx-sepolia-v1'
 const PATCHCOURT_CONTRACT = '0x6504cd96933D2C5E5d2cEFb9D6bcB4aAef2B2583'
+const PATCHCOURT_CHAIN_ID = 61999n
+const RELAY_ABI = parseAbi([
+  'function isSigner(address) view returns (bool)',
+  'function queue((uint256 sourceChainId,address sourceContract,uint256 caseId,uint256 round,uint256 targetChainId,address targetArbiter,bytes32 escrowUid,bytes32 fulfillmentUid,bytes32 demandHash,bool decision,uint8 outcome,bytes20 commitSha,uint64 validUntil,uint256 nonce) instruction,bytes[] signatures) returns (bytes32)',
+  'function execute((uint256 sourceChainId,address sourceContract,uint256 caseId,uint256 round,uint256 targetChainId,address targetArbiter,bytes32 escrowUid,bytes32 fulfillmentUid,bytes32 demandHash,bool decision,uint8 outcome,bytes20 commitSha,uint64 validUntil,uint256 nonce) instruction,bytes demand)',
+  'function flowKey((uint256 sourceChainId,address sourceContract,uint256 caseId,uint256 round,uint256 targetChainId,address targetArbiter,bytes32 escrowUid,bytes32 fulfillmentUid,bytes32 demandHash,bool decision,uint8 outcome,bytes20 commitSha,uint64 validUntil,uint256 nonce) instruction) pure returns (bytes32)',
+  'function pending(bytes32) view returns (bytes32 digest,uint64 executeAfter,uint64 validUntil,uint256 round)',
+])
 const state: FlowState = JSON.parse(localStorage.getItem(STORAGE) ?? '{}')
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const logEl = $<HTMLPreElement>('log')
@@ -41,6 +58,11 @@ function hydrate() {
     $<HTMLInputElement>('fulfillEscrow').value = state.escrowUid
   }
   if (state.fulfillmentUid) $<HTMLElement>('fulfillmentUid').textContent = state.fulfillmentUid
+  if (state.relay) {
+    $<HTMLElement>('relayAddress').textContent = state.relay
+    $<HTMLInputElement>('oracle').value = state.relay
+  }
+  $<HTMLElement>('relayProgress').textContent = `${state.relayAuth?.signatures.length ?? 0}/2 relay signatures collected`
 }
 function log(message: string, value?: unknown) {
   const stamp = new Date().toLocaleTimeString()
@@ -132,7 +154,94 @@ async function matchingLatestFinalInstruction(): Promise<{ instruction: Instruct
   return { instruction, demandContext: liveDemandContext }
 }
 
+async function relayArtifact(): Promise<{ abi: any; bytecode: Hex }> {
+  const response = await fetch('/assets/PatchCourtRelay.json', { cache: 'no-store' })
+  if (!response.ok) throw new Error(`Relay artifact unavailable (${response.status}).`)
+  return response.json()
+}
+
+async function matchingRelayInstruction(): Promise<{ instruction: RelayInstruction; demandContext: Hex }> {
+  const { wallet } = ready()
+  if (!state.relay) throw new Error('Deploy Relay v2 first.')
+  if (!state.fulfillmentUid || !state.demand || !state.demandContext || !state.arbitrationRequested) {
+    throw new Error('Request arbitration for this fulfillment before relay signing.')
+  }
+  const currentCaseId = caseId()
+  if (!state.relayAuth || state.relayAuth.caseId !== currentCaseId) {
+    state.relayAuth = {
+      caseId: currentCaseId,
+      validUntil: String(Math.floor(Date.now() / 1000) + 86_400),
+      nonce: String(Date.now()),
+      signatures: [],
+    }
+  }
+  const currentEscrowUid = escrowUid()
+  const [final, escrow, fulfillment] = await Promise.all([
+    readLatestFinalInstruction(PATCHCOURT_CONTRACT, currentCaseId),
+    getAttestation(wallet, currentEscrowUid, contractAddresses.Sepolia),
+    getAttestation(wallet, state.fulfillmentUid, contractAddresses.Sepolia),
+  ])
+  const decodedEscrow = escrowClient.decodeObligation(escrow.data)
+  const liveDemand = decodedEscrow.demand as Hex
+  const liveDemandContext = oracleDecisionContext(liveDemand)
+  const demand = decodeOracleDemand(liveDemand)
+  const context = {
+    network: 'sepolia' as const,
+    escrowUid: currentEscrowUid,
+    escrowAttestationUid: escrow.uid,
+    fulfillmentUid: state.fulfillmentUid,
+    fulfillmentAttestationUid: fulfillment.uid,
+    fulfillmentRefUid: fulfillment.refUID,
+    escrowRevocationTime: escrow.revocationTime,
+    fulfillmentRevocationTime: fulfillment.revocationTime,
+    liveDemand,
+    requestedDemand: state.demand,
+    liveDemandContext,
+    requestedDemandContext: state.demandContext,
+    demandOracle: demand.oracle,
+    connectedOracle: state.relay,
+  }
+  const instruction = buildRelayInstruction({
+    instruction: final, context,
+    sourceChainId: PATCHCOURT_CHAIN_ID,
+    sourceContract: PATCHCOURT_CONTRACT,
+    targetChainId: BigInt(sepolia.id),
+    targetArbiter: contractAddresses.Sepolia.trustedOracleArbiter,
+    validUntil: BigInt(state.relayAuth.validUntil),
+    nonce: BigInt(state.relayAuth.nonce),
+  })
+  const digest = hashRelayInstruction(sepolia.id, state.relay, instruction)
+  if (state.relayAuth.digest && state.relayAuth.digest !== digest) state.relayAuth.signatures = []
+  state.relayAuth.digest = digest
+  save()
+  return { instruction, demandContext: liveDemandContext }
+}
+
 $<HTMLButtonElement>('connect').onclick = buttonEvent(connect)
+$<HTMLButtonElement>('deployRelay').onclick = buttonEvent(async () => {
+  const { wallet, account } = ready()
+  const signers = [getAddress(value('relaySignerA')), getAddress(value('relaySignerB'))]
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+  if (signers[0] === signers[1]) throw new Error('Relay signers must be different addresses.')
+  const delay = Number(value('relayDelay'))
+  if (!Number.isSafeInteger(delay) || delay < 30 || delay > 604_800) {
+    throw new Error('Relay delay must be between 30 and 604800 seconds.')
+  }
+  const artifact = await relayArtifact()
+  log('Confirm Relay v2 deployment in OKX.', { signers, threshold: 2, delay })
+  const hash = await wallet.deployContract({
+    account, abi: artifact.abi, bytecode: artifact.bytecode,
+    args: [PATCHCOURT_CHAIN_ID, PATCHCOURT_CONTRACT,
+      contractAddresses.Sepolia.trustedOracleArbiter, signers, 2n, delay],
+  })
+  const receipt = await wallet.waitForTransactionReceipt({ hash })
+  if (!receipt.contractAddress) throw new Error('Relay deployment receipt has no contract address.')
+  state.relay = receipt.contractAddress
+  state.relayDeployTx = hash
+  delete state.relayAuth
+  save()
+  log('Relay v2 deployed on Sepolia.', { relay: state.relay, tx: hash, signers, threshold: 2, delay })
+})
 $<HTMLButtonElement>('deployToken').onclick = buttonEvent(async () => {
   const { wallet, account } = ready()
   log('Confirm the PCT test-token deployment in OKX.')
@@ -249,6 +358,76 @@ $<HTMLButtonElement>('arbitrate').onclick = buttonEvent(async () => {
   const hash = await oracleClient.arbitrate(instruction.fulfillment_uid, demandContext, instruction.decision)
   await wallet.waitForTransactionReceipt({ hash })
   log('PatchCourt instruction recorded on Arkhai.', { instruction, tx: hash })
+})
+$<HTMLButtonElement>('signRelay').onclick = buttonEvent(async () => {
+  const { wallet, account } = ready()
+  if (!state.relay) throw new Error('Deploy Relay v2 first.')
+  const authorized = await wallet.readContract({
+    address: state.relay, abi: RELAY_ABI, functionName: 'isSigner', args: [account],
+  })
+  if (!authorized) throw new Error('Connected account is not an authorized Relay v2 signer.')
+  const { instruction } = await matchingRelayInstruction()
+  log('Confirm the context-bound Relay v2 EIP-712 signature in OKX.', {
+    caseId: instruction.caseId, round: instruction.round, escrowUid: instruction.escrowUid,
+    fulfillmentUid: instruction.fulfillmentUid, demandHash: instruction.demandHash,
+  })
+  const signature = await wallet.signTypedData({
+    account,
+    domain: relayDomain(sepolia.id, state.relay),
+    types: relayInstructionTypes,
+    primaryType: 'Instruction',
+    message: instruction,
+  })
+  const signatures = state.relayAuth!.signatures.filter(
+    item => item.signer.toLowerCase() !== account.toLowerCase(),
+  )
+  signatures.push({ signer: account, signature })
+  state.relayAuth!.signatures = signatures
+  save()
+  log('Relay signature stored locally. Switch OKX account to collect the other signer.', {
+    signer: account, signatures: signatures.length,
+  })
+})
+$<HTMLButtonElement>('queueRelay').onclick = buttonEvent(async () => {
+  const { wallet, account } = ready()
+  if (!state.relay || !state.relayAuth) throw new Error('Relay signing is incomplete.')
+  const { instruction } = await matchingRelayInstruction()
+  const collected = [...state.relayAuth.signatures].sort(
+    (a, b) => a.signer.toLowerCase().localeCompare(b.signer.toLowerCase()),
+  )
+  const configuredSigners = [getAddress(value('relaySignerA')), getAddress(value('relaySignerB'))]
+  await verifyRelayQuorum({
+    chainId: sepolia.id, relay: state.relay, instruction,
+    signatures: collected.map(item => item.signature),
+    signers: configuredSigners, threshold: 2,
+  })
+  log('Confirm queueing the 2-of-2 instruction in OKX.')
+  const hash = await wallet.writeContract({
+    account, address: state.relay, abi: RELAY_ABI, functionName: 'queue',
+    args: [instruction, collected.map(item => item.signature)],
+  })
+  await wallet.waitForTransactionReceipt({ hash })
+  const key = await wallet.readContract({
+    address: state.relay, abi: RELAY_ABI, functionName: 'flowKey', args: [instruction],
+  })
+  const pending = await wallet.readContract({
+    address: state.relay, abi: RELAY_ABI, functionName: 'pending', args: [key],
+  }) as readonly [Hex, bigint, bigint, bigint]
+  log('Relay instruction queued. Execute after the timelock.', {
+    tx: hash, executeAfter: new Date(Number(pending[1]) * 1000).toISOString(),
+  })
+})
+$<HTMLButtonElement>('executeRelay').onclick = buttonEvent(async () => {
+  const { wallet, account } = ready()
+  if (!state.relay) throw new Error('Deploy Relay v2 first.')
+  const { instruction, demandContext } = await matchingRelayInstruction()
+  log('Confirm permissionless Relay v2 execution in OKX.')
+  const hash = await wallet.writeContract({
+    account, address: state.relay, abi: RELAY_ABI, functionName: 'execute',
+    args: [instruction, demandContext],
+  })
+  await wallet.waitForTransactionReceipt({ hash })
+  log('Relay v2 executed the finalized PatchCourt instruction on Arkhai.', { tx: hash })
 })
 $<HTMLButtonElement>('collect').onclick = buttonEvent(async () => {
   const { escrowClient } = ready()
