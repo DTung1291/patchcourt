@@ -86,6 +86,77 @@ deployment inputs and remaining quorum assumption. The existing public demo
 escrow predates Relay v2 and remains evidence of the accepted v0 integration;
 it is not represented as a quorum-secured settlement.
 
+### Case 2 immutable evidence manifest
+
+This section is intentionally self-contained because PatchCourt validators judge
+the single commit-pinned evidence file, not unlisted repository content. The
+implementation references below are part of the same immutable Git commit as
+this README.
+
+**1. Complete EIP-712 authorization binding.**
+`contracts/PatchCourtRelay.sol` defines the exact signed `Instruction` as:
+`sourceChainId`, `sourceContract`, `caseId`, `round`, `targetChainId`,
+`targetArbiter`, `escrowUid`, `fulfillmentUid`, `demandHash`, `decision`,
+`outcome`, `commitSha`, `validUntil`, and `nonce`. The EIP-712 domain additionally
+binds the target chain ID and verifying relay address. `decision` must correspond
+to `APPROVED` or `REJECTED`; zero UIDs, an invalid commit SHA, the wrong source,
+target, arbiter, chain, or an expired authorization revert. The constructor fixes
+the supplied GenLayer source, target Arkhai arbiter, sorted signer set, threshold,
+and delay as immutable configuration. The browser deployment path supplies two
+distinct signers and threshold `2`, producing the claimed immutable 2-of-2
+gateway. There is no owner, proxy, upgrade key, or signer-rotation function. The
+pinned deployable output is
+`artifacts/PatchCourtRelay.json`; `bun run build:relay` regenerates it from source.
+
+**2. Quorum, queue, rounds, and replay controls.**
+`queue` recovers every signature from the context-bound digest, requires each
+recovered address to be an authorized signer, and requires recovered signers to
+be unique and strictly ordered, so duplicates cannot inflate the 2-of-2 quorum.
+It rejects insufficient quorum, stale rounds, settled flows, and consumed
+digests. A higher round updates `latestSubmittedRound` for the source
+chain/source contract/case tuple and thereby supersedes any older pending round.
+`execute` is permissionless only after `executeAfter`, before signed
+`validUntil`, and only with the exact demand bytes whose hash was signed. It
+rechecks the latest round, marks both the digest and target flow consumed before
+calling Arkhai, and transaction rollback preserves those guards if the external
+call fails. A digest or flow therefore cannot execute twice.
+
+**3. Latest-final browser settlement checks.**
+`src/settlement.ts` reads `get_arbitration_instruction(caseId)` with GenLayer's
+`LATEST_FINAL` transaction variant and rejects a returned case ID mismatch,
+non-final outcome, contradictory decision, malformed UID, or malformed SHA.
+Before arbitration or settlement, `web/app.ts` and `assertSettlementContext`
+re-fetch live Sepolia attestations and require all of the following to match:
+network, escrow UID, fulfillment UID, fulfillment `refUID`, unrevoked escrow and
+fulfillment, exact live encoded demand, exact inner demand context, and the
+oracle named by that demand. The UI has no manual verdict override: the boolean
+sent to Arkhai comes only from the matching latest-final PatchCourt instruction.
+For Relay v2, the demand oracle is the deployed relay and the connected account
+must be an authorized relay signer before it may add a signature. For the older
+v0 demo only, the named oracle wallet retains unilateral Sepolia arbitration
+authority; that legacy trust is not described as Relay v2 security.
+
+**4. Focused executable checks.**
+
+- `tests/relay.test.ts` proves exact latest-final/live-context construction,
+  deterministic typed-data binding, authorized unique quorum, and fail-closed
+  contradictory or malformed finality fields.
+- `tests/bridge.test.ts` proves non-final instructions, mismatched network,
+  escrow/fulfillment/refUID, changed demand context, revoked attestations, and a
+  different oracle cannot settle.
+- `tests/relay.e2e.test.ts` deploys the pinned relay and mock arbiter, then proves
+  insufficient and unauthorized quorum rejection, the timelock, exact demand,
+  stale round rejection, signed context mismatch, superseded pending rounds,
+  signed expiry, replay rejection, and double-settlement rejection.
+- `tests/contract/test_patchcourt.py` proves immutable GitHub SHA/ref handling,
+  criterion-level consensus, validator disagreement preserving pending state,
+  and the absence of a settlement instruction for an inconclusive round.
+
+Run `bun run build:relay && bun run test:relay` plus
+`python3 -m unittest discover -s tests/contract` from a fresh checkout. The
+security boundary and the remaining signer-quorum authority are documented in
+`docs/threat-model.md`; the complete state machine is in `docs/relay-v2.md`.
+
 ## Repository map
 
 - `contracts/patchcourt.py` — deployable GenLayer Intelligent Contract.

@@ -34,7 +34,7 @@ describe('PatchCourtRelay on a local EVM', () => {
 
     let hash = await wallet.deployContract({ abi: oracleArtifact.abi, bytecode: oracleArtifact.bytecode })
     oracle = (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!
-    const signers = accounts.slice(1, 4).map(value => value.address).sort((a, b) =>
+    const signers = accounts.slice(1, 3).map(value => value.address).sort((a, b) =>
       a.toLowerCase().localeCompare(b.toLowerCase()))
     hash = await wallet.deployContract({
       abi: relayArtifact.abi,
